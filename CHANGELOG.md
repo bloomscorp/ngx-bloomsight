@@ -1,5 +1,11 @@
 # Changelog
 
+# [2.2.0](https://github.com/bloomscorp/ngx-bloomsight/compare/v2.1.0...v2.2.0) (2026-12-04)
+
+### Features
+
+* page views on blooms.ai, manual start and consent switch ([00ee678](https://github.com/bloomscorp/ngx-bloomsight/commit/00ee67820837893e75b2797f22d73da4779ddf67))
+
 ## What changed in 2.2.0
 
 Needs `@bloomscorp/bloomsight.js` **0.12.0** or newer (peer `>=0.12.0 <1.0.0`). Tracker: RELEASE-2.2.0.md.
