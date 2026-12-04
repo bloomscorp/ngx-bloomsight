@@ -1,40 +1,48 @@
-import {Inject, Injectable} from '@angular/core';
-import {init} from '@bloomscorp/bloomsight.js';
-import {IConfig} from '@bloomscorp/bloomsight.js/dist/configuration/interface/config';
-import {sendEmail as mail} from '@bloomscorp/bloomsight.js';
+import {Inject, inject, Injectable} from '@angular/core';
+import {BLOOMSIGHT_CORE} from '../internal/bloomsight-core';
+import {BloomsightStarter} from '../internal/bloomsight-starter';
+import {BloomsightConfig} from '../type/bloomsight-config';
 import {BloomsightEmailEngine} from '../type/bloomsight-email-engine';
-import type {EmailEngineTypeEnum} from '@bloomscorp/bloomsight.js/dist/email/enums/emailEngineTypeEnum';
 
+/**
+ * Mail. Injecting it starts the SDK, once per application, shared with
+ * `BloomsightEventService`.
+ *
+ * During server-side rendering `sendMail` sends nothing and calls neither
+ * callback.
+ */
 @Injectable()
 export class BloomsightMailService {
 
-    init() {
-        init(this._config);
-    }
+	private readonly starter = inject(BloomsightStarter);
 
-    constructor(
-        @Inject('bloomsightConfig') private _config: IConfig,
-    ) {
-        this.init();
-    }
+	private readonly core = inject(BLOOMSIGHT_CORE);
 
-    public sendMail(
-        engineId: string,
-        templateId: string,
-        templateOwnerId: string,
-        emailMetaData: FormData,
-        onSuccess: () => void,
-        onError: () => void,
-        engineType: BloomsightEmailEngine = 'GMAIL'
-    ): void {
-        // TypeScript enums are nominal, so the literal union will not assign to
-        // EmailEngineTypeEnum directly. The SDK compares this value as a plain
-        // string at runtime, so the assertion is safe; the import above is
-        // type-only and emits nothing.
-        mail(
-            engineType as unknown as EmailEngineTypeEnum,
-            engineId, templateId, templateOwnerId, emailMetaData, onSuccess, onError
-        );
-    }
+	constructor(
+		@Inject('bloomsightConfig') private _config: BloomsightConfig
+	) {
+		this.init();
+	}
 
+	/** Start the SDK. The constructor already has; a second start does nothing. */
+	public init(): void {
+		this.starter.init(this._config);
+	}
+
+	/**
+	 * Send a mail. Arguments in the 1.x order; the core's own order (engine
+	 * first) is applied here.
+	 */
+	public sendMail(
+		engineId: string,
+		templateId: string,
+		templateOwnerId: string,
+		emailMetaData: FormData,
+		onSuccess: () => void,
+		onError: () => void,
+		engineType: BloomsightEmailEngine = 'GMAIL'
+	): void {
+		if (!this.starter.inBrowser) return;
+		this.core.sendEmail(engineType, engineId, templateId, templateOwnerId, emailMetaData, onSuccess, onError);
+	}
 }

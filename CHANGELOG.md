@@ -1,4 +1,27 @@
+# 1.7.0
 
+A 1.x maintenance line for Angular 14–18 apps, on bloomsight.js 0.12.0. Same API as 1.6.0 (`NgxBloomsightModule.forRoot`, `BloomsightEventService`, `BloomsightMailService`). Tracker: RELEASE-1.7.0.md.
+
+### Bug Fixes
+
+* published types import the core from its package root only. 1.6.0's `.d.ts` deep-imported `@bloomscorp/bloomsight.js/dist/configuration/interface/config`, which no longer ships, so apps without `skipLibCheck` failed with TS2307
+* the SDK starts once per app: both services called `init()`, so an app injecting both started it twice
+* nothing starts during server-side rendering, and every method is a no-op there
+* page views use `urlAfterRedirects`, one per distinct destination, and stop when the app is destroyed; calling `pageViewObserver()` again no longer records each view twice
+* a core that throws while starting is logged instead of breaking the component that injected the service
+* the mail engine is passed to the core without the cast through a deep-imported type
+
+### Features
+
+* `BloomsightEventService.pageView(options?)` and `setTrackingEnabled(enabled)`
+* page views on blooms.ai (`target: 'blooms-ai'`), through bloomsight.js 0.12.0
+* types `BloomsightConfig` and `BloomsightPageViewOptions`, so an app need not import the core
+
+### Peers
+
+* `@angular/common`, `@angular/core`, `@angular/router`: `>=14.2.0 <23.0.0` (router was imported but undeclared)
+* `rxjs`: `>=6.5.3 <9.0.0` (imported but undeclared; 6.x kept for Angular 14–15 apps such as Delta Faucet)
+* `@bloomscorp/bloomsight.js`: `>=0.12.0 <1.0.0` (was `>=0.7.0`)
 
 # [1.6.0](https://github.com/bloomscorp/ngx-bloomsight/compare/v1.4.22...v1.5.1) (2026-07-30)
 

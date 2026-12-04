@@ -1,12 +1,19 @@
 {
   "name": "@bloomscorp/ngx-bloomsight",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "peerDependencies": {
-    "@angular/common": "^14.2.0",
-    "@angular/core": "^14.2.0",
-    "@bloomscorp/bloomsight.js": ">=0.7.0 <1.0.0"
+    "@angular/common": ">=14.2.0 <23.0.0",
+    "@angular/core": ">=14.2.0 <23.0.0",
+    "@angular/router": ">=14.2.0 <23.0.0",
+    "rxjs": ">=6.5.3 <9.0.0",
+    "@bloomscorp/bloomsight.js": ">=0.12.0 <1.0.0"
   },
   "dependencies": {
     "tslib": "^2.3.0"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bloomscorp/ngx-bloomsight.git"
   }
 }

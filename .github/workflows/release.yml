@@ -1,0 +1,57 @@
+name: Release
+
+# The 1.x maintenance line (branch `1.x`), for apps below Angular 19.
+# The file must be called release.yml: npm's trusted publisher is set for that name.
+# It publishes under the `v1-lts` dist-tag so 1.x never becomes `latest`.
+on:
+  push:
+    tags: ['v1.*']
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      HUSKY: 0
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          registry-url: https://registry.npmjs.org
+
+      - run: npm ci
+
+      - name: Build
+        run: npm run build-lib
+
+      - name: Test
+        run: npx ng test @bloomscorp/ngx-bloomsight --watch=false --browsers=ChromeHeadless --code-coverage
+
+      - name: Check the tag matches the version being published
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          PKG="$(node -p "require('./dist/bloomscorp/ngx-bloomsight/package.json').version")"
+          echo "tag=$TAG published=$PKG"
+          case "$PKG" in 1.*) ;; *) echo "::error::$PKG is not a 1.x version"; exit 1 ;; esac
+          [ "$TAG" = "$PKG" ] || { echo "::error::tag does not match package version"; exit 1; }
+
+      # Trusted publishing needs npm >= 11.5.1; upgraded after the install so
+      # `npm ci` runs with the npm this lock file was written by.
+      - name: Upgrade npm for OIDC publishing
+        run: npm install -g npm@^11.5.1
+
+      - name: Publish to npm (never as latest)
+        run: npm publish ./dist/bloomscorp/ngx-bloomsight --provenance --access public --tag v1-lts
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --latest=false --title "$GITHUB_REF_NAME" \
+            --notes "1.x maintenance release: \`npm install @bloomscorp/ngx-bloomsight@v1-lts\`. See CHANGELOG.md."

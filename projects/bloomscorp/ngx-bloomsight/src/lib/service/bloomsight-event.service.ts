@@ -1,55 +1,63 @@
-import {Inject, Injectable, OnDestroy, OnInit} from '@angular/core';
-import {init} from '@bloomscorp/bloomsight.js';
-import {pageViewObserver as pageView} from '@bloomscorp/bloomsight.js';
-import {NavigationEnd, Router} from '@angular/router';
-import {IConfig} from '@bloomscorp/bloomsight.js/dist/configuration/interface/config';
-import {resolveSimpleEvent as simpleEvent} from '@bloomscorp/bloomsight.js';
-import {resolveDataEvent as dataEvent} from '@bloomscorp/bloomsight.js';
-import {sendEmail as mail} from '@bloomscorp/bloomsight.js';
-import {filter, take} from 'rxjs/operators';
-import {Subscription} from 'rxjs';
+import {Inject, inject, Injectable} from '@angular/core';
+import {Router} from '@angular/router';
+import {BLOOMSIGHT_CORE} from '../internal/bloomsight-core';
+import {BloomsightStarter} from '../internal/bloomsight-starter';
+import {BloomsightConfig} from '../type/bloomsight-config';
+import {BloomsightPageViewOptions} from '../type/bloomsight-page-view-options';
 
+/**
+ * Events and page views. Injecting it starts the SDK, once per application,
+ * and records a page view each time a navigation lands somewhere new.
+ *
+ * During server-side rendering every method is a no-op.
+ */
 @Injectable()
 export class BloomsightEventService {
 
-    private _previousUrl: string = '';
+	private readonly starter = inject(BloomsightStarter);
 
-    init() {
-        init(this._config);
-    }
+	private readonly core = inject(BLOOMSIGHT_CORE);
 
-    constructor(
-        @Inject('bloomsightConfig') private _config: IConfig,
-        private _router: Router
-    ) {
-        this.init();
-        this.pageViewObserver();
-    }
+	constructor(
+		@Inject('bloomsightConfig') private _config: BloomsightConfig,
+		private _router: Router
+	) {
+		this.init();
+		this.pageViewObserver();
+	}
 
-    public pageViewObserver(): void {
-        
-        this._router.events.subscribe(event => {
-            if (event instanceof NavigationEnd) {
-                
-                if (this._previousUrl !== event.url) {
-                    pageView();
-                }
+	/** Start the SDK. The constructor already has; a second start does nothing. */
+	public init(): void {
+		this.starter.init(this._config);
+	}
 
-                this._previousUrl = event.url;
-            }
-        });
-    }
+	/** Observe the router. The constructor already does; calling it again does not record views twice. */
+	public pageViewObserver(): void {
+		this.starter.observePageViews(this._router);
+	}
 
+	public resolveSimpleEvent(eventToken: string, label: string = ''): void {
+		if (this.starter.inBrowser) this.core.resolveSimpleEvent(eventToken, label);
+	}
 
-    public resolveSimpleEvent(eventToken: string, label: string = ''): void {
-        simpleEvent(eventToken, label);
-    }
+	public resolveDataEvent(
+		eventToken: string,
+		eventData: {[key: string]: any},
+		label: string = ''
+	): void {
+		if (this.starter.inBrowser) this.core.resolveDataEvent(eventToken, eventData, label);
+	}
 
-    public resolveDataEvent(
-        eventToken: string, 
-        eventData: {[key: string]: any},
-        label: string = ''
-    ): void {
-        dataEvent(eventToken, eventData, label);
-    }
+	/**
+	 * Record a page view by hand, on either target — for what the router does
+	 * not see, or to record a page under another `path` or `title`.
+	 */
+	public pageView(options?: BloomsightPageViewOptions): void {
+		if (this.starter.inBrowser) this.core.pageView(options);
+	}
+
+	/** Switch recording off (`false`, the visitor opted out) or back on (`true`). */
+	public setTrackingEnabled(enabled: boolean): void {
+		if (this.starter.inBrowser) this.core.setTrackingEnabled(enabled);
+	}
 }

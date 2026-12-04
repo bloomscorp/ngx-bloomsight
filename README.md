@@ -6,13 +6,24 @@ A client side angular library to work with [Footprint](https://footprint.bloomsc
 
 [![ License](https://img.shields.io/badge/License-MIT-green.svg)](./LICENSE.md)
 
+## Requirements
+
+| | 1.7.x |
+|---|---|
+| Angular (`core`, `common`, `router`) | `>=14.2.0 <23.0.0`. For Angular 19 and newer, prefer 2.x |
+| `@bloomscorp/bloomsight.js` | `>=0.12.0 <1.0.0` |
+| RxJS | 6.5.3 or newer, up to 8 |
+
 ## Installation
 
 Install using `npm` by running
 
 ```bash
-npm install @bloomscorp/ngx-bloomsight
+npm install @bloomscorp/ngx-bloomsight@^1.7.0 @bloomscorp/bloomsight.js@^0.12.0
 ```
+
+Type the configuration with `BloomsightConfig` from this package; there is no
+need to import `@bloomscorp/bloomsight.js` in your app.
 
 ## Usage/Examples
 
@@ -65,6 +76,32 @@ import {BloomsightEventService} from '@bloomscorp/ngx-bloomsight';
 constructor(public bloomsightService: BloomsightEventService) { }
 ```
 
+A page view is recorded each time a navigation lands somewhere new, by the URL
+the user lands on after redirects, on both targets (`target: 'blooms-ai'` too,
+from 1.7.0 with bloomsight.js 0.12.0). Do not call `pageViewObserver()`
+yourself; the service already does, and a second call changes nothing.
+
+To record a page view by hand, or under another path or title:
+
+```ts
+this.bloomsightService.pageView();
+this.bloomsightService.pageView({path: '/checkout/address', title: 'Checkout · address'});
+```
+
+### Opting out
+
+```ts
+this.bloomsightService.setTrackingEnabled(false);   // the visitor opted out
+this.bloomsightService.setTrackingEnabled(true);    // they opted back in
+```
+
+### Server-side rendering
+
+Nothing runs on the server: the SDK starts in the browser only, every event
+method does nothing during server rendering, and `sendMail` sends nothing and
+calls neither callback. The SDK starts once per app, however many of the two
+services are injected.
+
 ### Simple Event
 
 Use the `resolveSimpleEvent` method to log simple events
@@ -110,18 +147,21 @@ this.bloomsightService.resolveDataEvent(
 
 ### Send Email
 
-Use `sendEmail` method to send email
+Use the `sendMail` method to send email
 
 ```ts
 import {BloomsightMailService} from '@bloomscorp/ngx-bloomsight';
 
 constructor(public bloomsightMailService: BloomsightMailService) { }
 
-this.bloomsightMailService.sendEmail(
-  '66d735b122355c8ba6a456f8', 
+this.bloomsightMailService.sendMail(
+  '66d735b122355c8ba6a456f8',
   '63d735h822355s6ba6a4556k',
   '61d895h922355b6ba6a4587a',
-  ...
+  formData,
+  () => this.sent = true,
+  () => this.failed = true,
+  'GMAIL'                      // or 'CUSTOM_SMTP'; optional, defaults to 'GMAIL'
 )
 ```
 
@@ -133,6 +173,7 @@ this.bloomsightMailService.sendEmail(
 | `emailMetaData`   | `FormData` | attachment & variables used in the template & their respective values in key, value format | ✅          | NA      |
 | `onSuccess`   | `function` | pass a function to trigger on successfully sending email | ✅         | NA      |
 | `onError`   | `function` | pass a function to trigger when an error occurs | ✅          | NA      |
+| `engineType`   | `'GMAIL' \| 'CUSTOM_SMTP'` | which endpoint delivers it | ❌          | `'GMAIL'`      |
 
 ## License
 
