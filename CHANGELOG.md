@@ -1,5 +1,21 @@
 # Changelog
 
+## What changed in 2.2.0
+
+Needs `@bloomscorp/bloomsight.js` **0.12.0** or newer (peer `>=0.12.0 <1.0.0`). Tracker: RELEASE-2.2.0.md.
+
+### Features
+
+* page views on blooms.ai: the router is observed under `target: 'blooms-ai'` too, by `urlAfterRedirects`, once per destination, unsubscribed when the app is destroyed, browser only
+* `BloomsightService.pageView(options?)`: a page view by hand, with an optional `path` and `title`
+* `BloomsightService.setTrackingEnabled(enabled)`: opt-out and consent withdrawal, handed to the core
+* `startMode: 'manual'` and `BloomsightService.start()`: start the SDK only once the visitor consents. Events and page views before `start()` are dropped; mail is sent as usual, and `emailTarget` applies from app start
+* new types: `BloomsightStartMode`, `BloomsightPageViewOptions`
+
+### Behaviour changes
+
+* the debug-only console line "page views are not collected on blooms.ai, so the router is not observed" is gone
+
 # [2.1.0](https://github.com/bloomscorp/ngx-bloomsight/compare/v2.0.0...v2.1.0) (2026-10-25)
 
 ### Features

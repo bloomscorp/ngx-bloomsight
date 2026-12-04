@@ -17,3 +17,4 @@ export * from './lib/type/bloomsight-email-engine';
 export * from './lib/type/bloomsight-event-data';
 export * from './lib/type/bloomsight-mail-request';
 export * from './lib/type/bloomsight-mail-config';
+export * from './lib/type/bloomsight-page-view-options';

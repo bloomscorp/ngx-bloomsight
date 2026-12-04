@@ -74,11 +74,12 @@ import {inject} from '@angular/core';
 import {Observable} from 'rxjs';
 import {
 	BLOOMSIGHT_CONFIG, BloomsightConfig, BloomsightEmailEngine, BloomsightError,
-	BloomsightEventData, BloomsightMailConfig, BloomsightMailRequest, BloomsightService,
-	provideBloomsight, provideBloomsightMail
+	BloomsightEventData, BloomsightMailConfig, BloomsightMailRequest, BloomsightPageViewOptions,
+	BloomsightService, BloomsightStartMode, provideBloomsight, provideBloomsightMail
 } from '@bloomscorp/ngx-bloomsight';
+const startMode: BloomsightStartMode = 'manual';
 const config: BloomsightConfig = {
-	propertyToken: 'p', isDevelopmentMode: false, target: 'blooms-ai', emailTarget: 'blooms-ai',
+	propertyToken: 'p', isDevelopmentMode: false, target: 'blooms-ai', emailTarget: 'blooms-ai', startMode,
 	onError: (e: BloomsightError) => void e.code
 };
 export const providers = [provideBloomsight(config)];
@@ -92,6 +93,11 @@ export function useBloomsight(): Observable<void> {
 	const target: BloomsightConfig['target'] = inject(BLOOMSIGHT_CONFIG).target;
 	bloomsight.track(String(target));
 	bloomsight.trackData('plan-selected', data);
+	const view: BloomsightPageViewOptions = {path: '/checkout', title: 'Checkout'};
+	bloomsight.setTrackingEnabled(true);
+	bloomsight.start();
+	bloomsight.pageView(view);
+	bloomsight.pageView();
 	bloomsight.errors$.subscribe((e: BloomsightError) => void e.message);
 	return bloomsight.sendMail(mail);
 }

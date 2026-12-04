@@ -43,6 +43,8 @@ describe('the page views page, live on the standalone server', () => {
 		const net = stubNetwork();
 		configureDemo(LIVE_ON_BLOOMSIGHT);
 		const harness = await RouterTestingHarness.create('/page-views/first');
+		// bloomsight.js 0.12 drops a view left within its 2 s dwell, so stay past it.
+		await new Promise((resolve) => setTimeout(resolve, 2300));
 
 		await harness.navigateByUrl('/page-views/old-first');
 		await harness.navigateByUrl('/page-views/second');
@@ -51,5 +53,5 @@ describe('the page views page, live on the standalone server', () => {
 		// And no third arriving late.
 		await new Promise((resolve) => setTimeout(resolve, 2500));
 		expect(net.to(PAGE_VIEW)).toHaveLength(2);
-	}, 10000);
+	}, 14000);
 });

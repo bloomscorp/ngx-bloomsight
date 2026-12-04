@@ -26,12 +26,10 @@ interface Landing {
 			land somewhere new — by the URL you land on, after redirects.
 		</p>
 
-		@if (settings.target === 'blooms-ai') {
-			<p class="callout warn">ℹ️ blooms.ai has no page-view endpoint, so on this target none are recorded and the router is not observed.</p>
-		} @else if (settings.stopAll || settings.stopPageViewEvent) {
+		@if (settings.stopAll || settings.stopPageViewEvent) {
 			<p class="callout warn">⛔ Page views are switched off in Settings.</p>
 		} @else {
-			<p class="callout">⏱️ The SDK waits two seconds on a page before recording the view.</p>
+			<p class="callout">⏱️ On the standalone server the SDK waits two seconds on a page before recording the view.</p>
 		}
 
 		<nav class="chips" aria-label="Destinations">

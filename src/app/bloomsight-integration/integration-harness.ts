@@ -26,6 +26,8 @@ import {BloomsightConfig, BloomsightMailConfig, BloomsightService, provideBlooms
 export const API_BASE = 'https://staging.bloomsight.test';
 export const PROPERTY_TOKEN = '65d72f0b5e990c6028790156';
 export const INGEST_EVENT = `${API_BASE}/api/bloomsight/ingest/event`;
+/** blooms.ai's page-view endpoint, from bloomsight.js 0.12.0 (ngx-bloomsight 2.2.0). */
+export const INGEST_PAGE_VIEW = `${API_BASE}/api/bloomsight/ingest/pageview`;
 
 /** The property pre-flight the SDK makes when it starts on blooms.ai. */
 export const PROPERTY_CHECK = `${API_BASE}/api/bloomsight/ingest/property/${PROPERTY_TOKEN}`;
@@ -90,7 +92,18 @@ export function stubNetwork(respond?: (url: string) => StubbedResponse | undefin
 		/** Requests to a URL, in the order they were made. */
 		to: (url: string): RecordedRequest[] => requests.filter((r) => r.url === url),
 		/** Requests to any URL on a host. */
-		toHost: (host: string): RecordedRequest[] => requests.filter((r) => r.url.startsWith(host))
+		toHost: (host: string): RecordedRequest[] => requests.filter((r) => r.url.startsWith(host)),
+		/**
+		 * The events or page views sent to `url`, one entry each. bloomsight.js 0.12
+		 * batches blooms.ai traffic (`{events: [...]}` / `{pageViews: [...]}`), so a
+		 * request count is not an event count.
+		 */
+		items: (url: string): unknown[] => requests
+			.filter((r) => r.url === url)
+			.flatMap((r) => {
+				const b = r.body as {events?: unknown[]; pageViews?: unknown[]} | null;
+				return b?.events ?? b?.pageViews ?? [r.body];
+			})
 	};
 }
 

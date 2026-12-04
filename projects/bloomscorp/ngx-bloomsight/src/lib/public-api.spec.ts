@@ -6,6 +6,8 @@ vi.mock('@bloomscorp/bloomsight.js', () => ({
 	resolveSimpleEvent: vi.fn(),
 	resolveDataEvent: vi.fn(),
 	pageViewObserver: vi.fn(),
+	pageView: vi.fn(),
+	setTrackingEnabled: vi.fn(),
 	configureEmail: vi.fn(),
 	sendEmail: vi.fn()
 }));
@@ -23,18 +25,21 @@ import {
 	BloomsightEventData,
 	BloomsightMailConfig,
 	BloomsightMailRequest,
+	BloomsightPageViewOptions,
 	BloomsightService,
+	BloomsightStartMode,
 	provideBloomsight,
 	provideBloomsightMail
 } from '../public-api';
 
 describe('the public API', () => {
 
-	it('exports exactly the 2.1.0 runtime surface', () => {
+	it('exports exactly the 2.2.0 runtime surface', () => {
 		// Pins the deletions as much as the additions: NgxBloomsightModule (D7),
 		// the scaffolding component and empty service (P2), and the two 1.x
 		// services must not come back by accident. 2.1.0 added
-		// provideBloomsightMail; its token stays internal.
+		// provideBloomsightMail; its token stays internal. 2.2.0 adds methods
+		// and types only; BloomsightStartup stays internal.
 		expect(Object.keys(api).sort()).toEqual(['BLOOMSIGHT_CONFIG', 'BloomsightService', 'provideBloomsight', 'provideBloomsightMail']);
 	});
 
@@ -103,6 +108,34 @@ describe('the public API', () => {
 		const mail: BloomsightMailRequest = {engineId: 'e', templateId: 't', templateOwnerId: 'o', data: new FormData(), engine};
 
 		expect([engine, payload['plan'], mail.engine]).toEqual(['CUSTOM_SMTP', 'pro', 'CUSTOM_SMTP']);
+	});
+
+	it('lets a consent-first app type its setup and page views without importing the core (2.2.0)', () => {
+		const mode: BloomsightStartMode = 'manual';
+		const consentFirst: BloomsightConfig = {propertyToken: 't', isDevelopmentMode: false, target: 'blooms-ai', startMode: mode};
+		const view: BloomsightPageViewOptions = {path: '/order/confirmed', title: 'Order confirmed'};
+		TestBed.configureTestingModule({providers: [provideBloomsight(consentFirst)]});
+		const bloomsight: BloomsightService = TestBed.inject(BloomsightService);
+
+		bloomsight.setTrackingEnabled(false);
+		bloomsight.start();
+		bloomsight.pageView(view);
+
+		expect([consentFirst.startMode, view.path]).toEqual(['manual', '/order/confirmed']);
+	});
+
+	it('rejects a startMode the wrapper does not have, at compile time', () => {
+		// @ts-expect-error 'lazy' is not a start mode.
+		const config: BloomsightConfig = {propertyToken: 't', isDevelopmentMode: false, startMode: 'lazy'};
+
+		expect(config.startMode).toBe('lazy');
+	});
+
+	it('rejects a page-view option the core does not have, at compile time', () => {
+		// @ts-expect-error 'url' is not an option; it is 'path'.
+		const view: BloomsightPageViewOptions = {url: '/a'};
+
+		expect(view).toEqual({url: '/a'});
 	});
 
 	it('rejects an engine name the core does not have, at compile time', () => {

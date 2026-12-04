@@ -356,6 +356,11 @@ this.bloomsight.errors$.subscribe(e => this.logger.warn(e));
 > option — page views follow the router, and the existing `stopPageViewEvent`
 > is the off switch; `label` is gone (F1); `templateOwnerId` is required (P4);
 > and on blooms.ai the page-view notice is a debug-only log, not a warning.
+>
+> **2.2.0 (unreleased):** with bloomsight.js 0.12.0 blooms.ai records page
+> views, so the router is observed on both targets and the notice is gone. Also
+> `pageView()`, `setTrackingEnabled()`, and `startMode: 'manual'` + `start()`
+> for consent (RELEASE-2.2.0.md).
 
 **Clean break at 2.0.0.** Every consumer is ours, so carrying the old DI contract
 costs more than it saves, and a major is honest about what changed.

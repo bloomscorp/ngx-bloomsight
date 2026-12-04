@@ -9,9 +9,12 @@ import {Subject} from 'rxjs';
 // covered by the demo app's integration tests, which run the real core.
 vi.mock('@bloomscorp/bloomsight.js', () => ({
 	init: vi.fn(),
+	configureEmail: vi.fn(),
 	resolveSimpleEvent: vi.fn(),
 	resolveDataEvent: vi.fn(),
 	pageViewObserver: vi.fn(),
+	pageView: vi.fn(),
+	setTrackingEnabled: vi.fn(),
 	sendEmail: vi.fn()
 }));
 
@@ -323,40 +326,270 @@ describe('page views', () => {
 	});
 });
 
-describe('page views on blooms.ai', () => {
+describe('page views on blooms.ai (2.2.0, D1)', () => {
 
+	// bloomsight.js 0.12.0 records page views on blooms.ai, so the router is
+	// observed there exactly as on the standalone server. 2.0 and 2.1 skipped it.
 	const bloomsAi: BloomsightConfig = {...config, target: 'blooms-ai'};
 
-	beforeEach(() => {
-		vi.spyOn(console, 'log').mockImplementation(() => undefined);
+	it('are recorded when a navigation completes', async () => {
+		startApp(bloomsAi);
+
+		await TestBed.inject(Router).navigateByUrl('/home');
+
+		expect(core.pageViewObserver).toHaveBeenCalledTimes(1);
 	});
 
-	afterEach(() => {
-		vi.restoreAllMocks();
+	it('count the URL the user landed on, once per destination (B3)', async () => {
+		startApp(bloomsAi);
+		const router = TestBed.inject(Router);
+		const ends: NavigationEnd[] = [];
+		router.events.subscribe((e) => e instanceof NavigationEnd && ends.push(e));
+
+		await router.navigateByUrl('/home');
+		await router.navigateByUrl('/old-home');
+		await router.navigateByUrl('/about');
+
+		expect(ends.map((e) => e.urlAfterRedirects)).toEqual(['/home', '/home', '/about']);
+		expect(core.pageViewObserver).toHaveBeenCalledTimes(2);
 	});
 
-	it('are not observed at all — blooms.ai has no page-view endpoint', () => {
+	it('do not record the same destination twice in a row', async () => {
+		startApp(bloomsAi, [provideRouter(routes, withRouterConfig({onSameUrlNavigation: 'reload'}))]);
+		const router = TestBed.inject(Router);
+
+		await router.navigateByUrl('/home');
+		await router.navigateByUrl('/home');
+
+		expect(core.pageViewObserver).toHaveBeenCalledTimes(1);
+	});
+
+	it('stop when the app is destroyed (B4)', () => {
 		const router = fakeRouter();
 		startApp(bloomsAi, [router.provider]);
+		expect(router.events.observed).toBe(true);
+
+		TestBed.resetTestingModule();
 
 		expect(router.events.observed).toBe(false);
 	});
 
-	it.each([
-		['debug', {debug: true}],
-		['isDevelopmentMode', {isDevelopmentMode: true}]
-	])('are explained once in the console under %s', (_, flags) => {
-		startApp({...bloomsAi, ...flags}, [fakeRouter().provider]);
+	it('are not explained away in the console any more', async () => {
+		// 2.0 logged "page views are not collected on blooms.ai" under debug.
+		const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+		startApp({...bloomsAi, debug: true, isDevelopmentMode: true});
 
-		expect(console.log).toHaveBeenCalledExactlyOnceWith(
-			'ngx-bloomsight: page views are not collected on blooms.ai, so the router is not observed'
-		);
+		await TestBed.inject(Router).navigateByUrl('/home');
+
+		expect(log).not.toHaveBeenCalled();
+		log.mockRestore();
 	});
 
-	it('say nothing in production', () => {
-		// A console message on every page load of every migrated site would be noise.
-		startApp(bloomsAi, [fakeRouter().provider]);
+	it('are not recorded on the server', async () => {
+		startApp(bloomsAi, [provideRouter(routes), {provide: PLATFORM_ID, useValue: 'server'}]);
 
-		expect(console.log).not.toHaveBeenCalled();
+		await TestBed.inject(Router).navigateByUrl('/home');
+
+		expect(core.pageViewObserver).not.toHaveBeenCalled();
+	});
+});
+
+describe("startMode: 'manual' (2.2.0, D3)", () => {
+
+	const manual: BloomsightConfig = {...config, startMode: 'manual'};
+
+	it('starts nothing when the app starts: no init, no router, no mail settings', () => {
+		const router = fakeRouter();
+		startApp(manual, [router.provider]);
+
+		expect(core.init).not.toHaveBeenCalled();
+		expect(core.configureEmail).not.toHaveBeenCalled();
+		expect(router.events.observed).toBe(false);
+	});
+
+	it('records no page views before start()', async () => {
+		startApp(manual);
+
+		await TestBed.inject(Router).navigateByUrl('/home');
+
+		expect(core.pageViewObserver).not.toHaveBeenCalled();
+	});
+
+	it("start() hands the core the app's config, without startMode, with the error hook", () => {
+		startApp(manual);
+
+		TestBed.inject(BloomsightService).start();
+
+		expect(initArg()).toEqual({...config, onError: expect.any(Function)});
+		expect(initArg()).not.toHaveProperty('startMode');
+		expect(manual.startMode).toBe('manual');
+	});
+
+	it('start() starts once, however often it is called', () => {
+		startApp(manual);
+		const bloomsight = TestBed.inject(BloomsightService);
+
+		bloomsight.start();
+		bloomsight.start();
+		TestBed.inject(BloomsightService).start();
+
+		expect(core.init).toHaveBeenCalledTimes(1);
+	});
+
+	it('records page views from start() on', async () => {
+		startApp(manual);
+		const router = TestBed.inject(Router);
+
+		TestBed.inject(BloomsightService).start();
+		await router.navigateByUrl('/home');
+		await router.navigateByUrl('/about');
+
+		expect(core.pageViewObserver).toHaveBeenCalledTimes(2);
+	});
+
+	it('counts the page already on screen when started after a navigation, once', async () => {
+		// The visitor lands, reads, then accepts the consent banner: that page
+		// is a view. Navigating to it again straight after is not a second one.
+		startApp(manual, [provideRouter(routes, withRouterConfig({onSameUrlNavigation: 'reload'}))]);
+		const router = TestBed.inject(Router);
+		await router.navigateByUrl('/old-home');
+		expect(core.pageViewObserver).not.toHaveBeenCalled();
+
+		TestBed.inject(BloomsightService).start();
+		expect(core.pageViewObserver).toHaveBeenCalledTimes(1);
+
+		await router.navigateByUrl('/home');
+		expect(core.pageViewObserver).toHaveBeenCalledTimes(1);
+
+		await router.navigateByUrl('/about');
+		expect(core.pageViewObserver).toHaveBeenCalledTimes(2);
+	});
+
+	it('stops observing the router when the app is destroyed (B4)', () => {
+		const router = fakeRouter();
+		startApp(manual, [router.provider]);
+		TestBed.inject(BloomsightService).start();
+		expect(router.events.observed).toBe(true);
+
+		TestBed.resetTestingModule();
+
+		expect(router.events.observed).toBe(false);
+	});
+
+	it('start() does nothing on the server', () => {
+		startApp(manual, [provideRouter(routes), {provide: PLATFORM_ID, useValue: 'server'}]);
+
+		TestBed.inject(BloomsightService).start();
+
+		expect(core.init).not.toHaveBeenCalled();
+	});
+
+	it('start() under the default startMode adds nothing: the app already started', () => {
+		startApp();
+
+		TestBed.inject(BloomsightService).start();
+
+		expect(core.init).toHaveBeenCalledTimes(1);
+	});
+
+	it("an explicit 'immediate' starts with the app, and is not passed to the core", () => {
+		startApp({...config, startMode: 'immediate'});
+
+		expect(initArg()).toEqual({...config, onError: expect.any(Function)});
+	});
+
+	it('a start() whose init throws still keeps the app running (RV4)', () => {
+		const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+		vi.mocked(core.init).mockImplementationOnce(() => {
+			throw new Error('storage is unavailable');
+		});
+		const onError = vi.fn();
+		startApp({...manual, onError});
+
+		expect(() => TestBed.inject(BloomsightService).start()).not.toThrow();
+		expect(onError).toHaveBeenCalledExactlyOnceWith({code: 'INIT_FAILED', message: 'bloomsight.js failed to initialise: storage is unavailable'});
+		error.mockRestore();
+	});
+
+	describe('mail, which does not wait for consent (D3.4)', () => {
+
+		const moved: BloomsightConfig = {...manual, emailTarget: 'blooms-ai', emailApiBase: 'https://staging.example.test', debug: true};
+
+		function handed() {
+			expect(core.configureEmail).toHaveBeenCalledTimes(1);
+			return vi.mocked(core.configureEmail).mock.calls[0]![0]!;
+		}
+
+		it("moves to emailTarget when the app starts, through configureEmail, without init", () => {
+			startApp(moved);
+
+			expect(handed()).toEqual({target: 'blooms-ai', apiBase: 'https://staging.example.test', debug: true, onError: expect.any(Function)});
+			expect(core.init).not.toHaveBeenCalled();
+		});
+
+		it("reports mail failures to errors$ and the app's onError before start()", () => {
+			const onError = vi.fn();
+			startApp({...moved, onError});
+			const seen: BloomsightError[] = [];
+			TestBed.inject(BloomsightService).errors$.subscribe((e) => seen.push(e));
+			const failure: BloomsightError = {code: 'TEMPLATE_NOT_FOUND', message: 'no template', status: 404};
+
+			handed().onError!(failure);
+
+			expect(seen).toEqual([failure]);
+			expect(onError).toHaveBeenCalledExactlyOnceWith(failure);
+		});
+
+		it('reports to errors$ when the app gave no onError', () => {
+			startApp(moved);
+			const seen: BloomsightError[] = [];
+			TestBed.inject(BloomsightService).errors$.subscribe((e) => seen.push(e));
+
+			handed().onError!({code: 'NETWORK_FAILURE', message: 'down'});
+
+			expect(seen).toHaveLength(1);
+		});
+
+		it('is left alone when the app did not move it', () => {
+			startApp(manual);
+
+			expect(core.configureEmail).not.toHaveBeenCalled();
+		});
+
+		it('is left to init() under the default startMode, as in 2.1', () => {
+			startApp({...config, emailTarget: 'blooms-ai'});
+
+			expect(core.configureEmail).not.toHaveBeenCalled();
+			expect(initArg().emailTarget).toBe('blooms-ai');
+		});
+
+		it('is not configured on the server', () => {
+			startApp(moved, [provideRouter(routes), {provide: PLATFORM_ID, useValue: 'server'}]);
+
+			expect(core.configureEmail).not.toHaveBeenCalled();
+		});
+
+		it('a configureEmail that throws does not stop the app', () => {
+			const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+			vi.mocked(core.configureEmail).mockImplementationOnce(() => {
+				throw new Error('bad target');
+			});
+
+			expect(() => startApp(moved)).not.toThrow();
+			expect(error).toHaveBeenCalledExactlyOnceWith('ngx-bloomsight: bloomsight.js refused the mail settings:', 'bad target');
+			error.mockRestore();
+		});
+
+		it('reports a thrown value that is not an Error as itself', () => {
+			const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+			vi.mocked(core.configureEmail).mockImplementationOnce(() => {
+				throw 'no storage';
+			});
+
+			startApp(moved);
+
+			expect(error).toHaveBeenCalledExactlyOnceWith('ngx-bloomsight: bloomsight.js refused the mail settings:', 'no storage');
+			error.mockRestore();
+		});
 	});
 });

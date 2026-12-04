@@ -24,6 +24,9 @@ An app on Angular 18 or older has to upgrade Angular first.
 > or `emailTarget` in `provideBloomsight()`. See the README, "Moving mail to
 > blooms.ai".
 
+> **From 2.1 to 2.2** see [below](#from-21-to-22). Nothing has to change in
+> your code; on blooms.ai, page views start arriving.
+
 **Do this upgrade on its own.** If the app is also moving to blooms.ai, upgrade
 the library first while keeping `target` as it is, check events still arrive,
 and only then change `target`. If something goes wrong, you will know which
@@ -208,3 +211,76 @@ None of these needs a code change, but you may notice them:
 
 The [README](https://github.com/bloomscorp/ngx-bloomsight/blob/main/projects/bloomscorp/ngx-bloomsight/README.md)
 documents the full 2.0.0 API.
+
+---
+
+# From 2.1 to 2.2
+
+Nothing in your code has to change. 2.2.0 needs `@bloomscorp/bloomsight.js`
+**0.12.0** or newer.
+
+```bash
+npm install @bloomscorp/ngx-bloomsight@^2.2.0 @bloomscorp/bloomsight.js@^0.12.0
+```
+
+## What changes by itself
+
+- **On blooms.ai, page views are recorded.** Under `target: 'blooms-ai'`, 2.0
+  and 2.1 did not watch the router, because blooms.ai had no page-view
+  endpoint. bloomsight.js 0.12.0 sends them there, so 2.2.0 records them on both
+  targets, by the same rules: the URL the user lands on after redirects, once
+  per destination. Expect page views to appear on the blooms.ai dashboard
+  from the deploy. `stopPageViewEvent: true` still turns them off.
+- The debug-only console line saying page views are not collected on blooms.ai
+  is gone.
+
+## What you can add
+
+### A page view by hand
+
+For what the router does not see, such as a wizard step or a modal with its own
+address, or to record a page under another path or title:
+
+```ts
+this.bloomsight.pageView();                                       // the page on screen
+this.bloomsight.pageView({path: '/checkout/address', title: 'Checkout · address'});
+```
+
+### Opting out
+
+```ts
+this.bloomsight.setTrackingEnabled(false);   // the visitor opted out, or withdrew consent
+this.bloomsight.setTrackingEnabled(true);    // they opted back in
+```
+
+### Starting only after consent
+
+```ts
+provideBloomsight({propertyToken: '…', isDevelopmentMode: false, startMode: 'manual'})
+
+// once the visitor accepts analytics:
+inject(BloomsightService).start();
+```
+
+With `startMode: 'manual'`, nothing starts with the app: no `init`, no visitor
+id, no page views. `start()` starts the SDK once, and counts the page on screen
+as the first view. Events and page views from before it are dropped, not queued.
+Mail does not wait: `sendMail()` works before `start()`, and `emailTarget`
+applies from app start.
+
+A site that does this by hand today, calling the core's `init` and
+`pageViewObserver` itself, can replace that code with `startMode: 'manual'`,
+`start()` on consent and `setTrackingEnabled(false)` on withdrawal, and stop
+importing `@bloomscorp/bloomsight.js`. One exception: a site that must not
+report some paths (lens skips order pages, whose paths carry an order number)
+keeps its own starter for now. The router's page views report every
+destination, and 2.2.0 has no way to filter or rewrite them (RELEASE-2.2.0.md,
+open decision O1).
+
+## Checklist
+
+- [ ] `@bloomscorp/bloomsight.js` 0.12.0 or newer
+- [ ] On blooms.ai: page views arrive on the dashboard after the deploy
+- [ ] If the site asks for consent: `startMode: 'manual'`, `start()` on accept,
+      `setTrackingEnabled(false)` on withdrawal
+

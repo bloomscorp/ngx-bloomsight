@@ -7,6 +7,8 @@ vi.mock('@bloomscorp/bloomsight.js', () => ({
 	resolveSimpleEvent: vi.fn(),
 	resolveDataEvent: vi.fn(),
 	pageViewObserver: vi.fn(),
+	pageView: vi.fn(),
+	setTrackingEnabled: vi.fn(),
 	sendEmail: vi.fn()
 }));
 
@@ -16,6 +18,7 @@ import {BLOOMSIGHT_CONFIG} from './bloomsight-config.token';
 import {BloomsightConfig} from './type/bloomsight-config';
 import {BloomsightError} from './type/bloomsight-error';
 import {BloomsightMailRequest} from './type/bloomsight-mail-request';
+import {BloomsightPageViewOptions} from './type/bloomsight-page-view-options';
 
 const config: BloomsightConfig = {propertyToken: '65d72f0b5e990c6028790156', isDevelopmentMode: false};
 
@@ -120,6 +123,114 @@ describe('trackData', () => {
 		service().trackData('plan-selected', {plan: 'pro'}, 'pricing');
 
 		expect(core.resolveDataEvent).toHaveBeenCalledExactlyOnceWith('plan-selected', {plan: 'pro'});
+	});
+});
+
+describe('pageView (2.2.0, D2)', () => {
+
+	it('records a page view by hand, with the options as given', () => {
+		const options: BloomsightPageViewOptions = {path: '/checkout/step-2', title: 'Checkout · address'};
+
+		service().pageView(options);
+
+		expect(core.pageView).toHaveBeenCalledExactlyOnceWith(options);
+		expect(vi.mocked(core.pageView).mock.calls[0]![0]).toBe(options);
+	});
+
+	it('records the page on screen when given no options', () => {
+		service().pageView();
+
+		expect(core.pageView).toHaveBeenCalledTimes(1);
+		expect(vi.mocked(core.pageView).mock.calls[0]![0]).toBeUndefined();
+	});
+
+	it('works on blooms.ai too', () => {
+		service({...config, target: 'blooms-ai'}).pageView({path: '/a'});
+
+		expect(core.pageView).toHaveBeenCalledExactlyOnceWith({path: '/a'});
+	});
+
+	it('is not the router observer: it never calls pageViewObserver', () => {
+		service().pageView();
+
+		expect(core.pageViewObserver).not.toHaveBeenCalled();
+	});
+});
+
+describe('setTrackingEnabled (2.2.0, D2)', () => {
+
+	it.each([false, true])('hands %s to the core', (enabled) => {
+		service().setTrackingEnabled(enabled);
+
+		expect(core.setTrackingEnabled).toHaveBeenCalledExactlyOnceWith(enabled);
+	});
+
+	it("works before start() under startMode: 'manual', and does not start the SDK", () => {
+		const bloomsight = service({...config, startMode: 'manual'});
+
+		bloomsight.setTrackingEnabled(false);
+
+		expect(core.setTrackingEnabled).toHaveBeenCalledExactlyOnceWith(false);
+		expect(core.init).not.toHaveBeenCalled();
+	});
+});
+
+describe("before start() under startMode: 'manual' (2.2.0, D3)", () => {
+
+	const manual: BloomsightConfig = {...config, startMode: 'manual'};
+
+	it('records no events and no page views — they are dropped, not queued', () => {
+		const bloomsight = service(manual);
+
+		bloomsight.track('signup-clicked');
+		bloomsight.trackData('plan-selected', {plan: 'pro'});
+		bloomsight.pageView();
+
+		expect(core.resolveSimpleEvent).not.toHaveBeenCalled();
+		expect(core.resolveDataEvent).not.toHaveBeenCalled();
+		expect(core.pageView).not.toHaveBeenCalled();
+	});
+
+	it('records them once started, and not the ones from before', () => {
+		const bloomsight = service(manual);
+		bloomsight.track('before');
+
+		bloomsight.start();
+		bloomsight.track('after');
+		bloomsight.trackData('plan-selected', {plan: 'pro'});
+		bloomsight.pageView({path: '/x'});
+
+		expect(core.init).toHaveBeenCalledTimes(1);
+		expect(core.resolveSimpleEvent).toHaveBeenCalledExactlyOnceWith('after');
+		expect(core.resolveDataEvent).toHaveBeenCalledExactlyOnceWith('plan-selected', {plan: 'pro'});
+		expect(core.pageView).toHaveBeenCalledExactlyOnceWith({path: '/x'});
+	});
+
+	it('still sends mail: mail is not analytics', () => {
+		service(manual).sendMail(request()).subscribe();
+
+		expect(core.sendEmail).toHaveBeenCalledTimes(1);
+	});
+
+	it('keeps logOnly itself, since the core has not had it from init() yet', () => {
+		vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+		const result = record(service({...manual, logOnly: true}).sendMail(request()));
+
+		expect(core.sendEmail).not.toHaveBeenCalled();
+		expect(result.seen).toEqual(['next', 'complete']);
+		expect(console.log).toHaveBeenCalledExactlyOnceWith('ngx-bloomsight: logOnly, so this mail was not sent:', request());
+		vi.restoreAllMocks();
+	});
+
+	it('hands logOnly mail to the core once started, as under the default startMode', () => {
+		const bloomsight = service({...manual, logOnly: true});
+		bloomsight.start();
+
+		const result = record(bloomsight.sendMail(request()));
+
+		expect(core.sendEmail).toHaveBeenCalledTimes(1);
+		expect(result.seen).toEqual(['next', 'complete']);
 	});
 });
 
@@ -242,9 +353,23 @@ describe('during server-side rendering (A3)', () => {
 
 		bloomsight.track('signup-clicked');
 		bloomsight.trackData('plan-selected', {plan: 'pro'});
+		bloomsight.pageView({path: '/a'});
 
 		expect(core.resolveSimpleEvent).not.toHaveBeenCalled();
 		expect(core.resolveDataEvent).not.toHaveBeenCalled();
+		expect(core.pageView).not.toHaveBeenCalled();
+	});
+
+	it('changes no tracking setting', () => {
+		onServer().setTrackingEnabled(false);
+
+		expect(core.setTrackingEnabled).not.toHaveBeenCalled();
+	});
+
+	it("start() starts nothing, under startMode: 'manual'", () => {
+		service({...config, startMode: 'manual'}, [{provide: PLATFORM_ID, useValue: 'server'}]).start();
+
+		expect(core.init).not.toHaveBeenCalled();
 	});
 
 	it('sends no mail, and completes rather than erroring', () => {

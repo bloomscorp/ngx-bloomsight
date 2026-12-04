@@ -3,7 +3,7 @@ import {TestBed} from '@angular/core/testing';
 import {Router} from '@angular/router';
 
 import {
-	API_BASE, B1_HOST, INGEST_EVENT, PROPERTY_TOKEN,
+	API_BASE, B1_HOST, INGEST_EVENT, INGEST_PAGE_VIEW, PROPERTY_TOKEN,
 	bootConsumerApp, settle, stubNetwork
 } from './integration-harness';
 import {
@@ -101,7 +101,8 @@ describe('integration: an app on blooms.ai (target "blooms-ai")', () => {
 			events.track('signup-clicked');
 			events.trackData('plan-selected', {plan: 'pro'});
 
-			await vi.waitFor(() => expect(net.to(INGEST_EVENT)).toHaveLength(2));
+			// Counted by event, not by request: 0.12 batches them.
+			await vi.waitFor(() => expect(net.items(INGEST_EVENT)).toHaveLength(2), {timeout: 3000});
 			await settle();
 			expect(net.toHost(B1_HOST)).toHaveLength(0);
 		});
@@ -109,9 +110,10 @@ describe('integration: an app on blooms.ai (target "blooms-ai")', () => {
 
 	describe('page views', () => {
 
-		it('are not sent — blooms.ai has no page-view endpoint', async () => {
-			// The wrapper does not observe the router under B2 at all; whatever the
-			// reason, the request must never happen.
+		it('never go to the standalone server', async () => {
+			// 2.2.0 observes the router on blooms.ai too (D1). Whatever the core
+			// does with a page view, it must not leak to the old server. Holds
+			// for every core in the peer range.
 			const net = stubNetwork();
 			bootConsumerApp(config);
 			const events = TestBed.inject(BloomsightService);
@@ -120,16 +122,45 @@ describe('integration: an app on blooms.ai (target "blooms-ai")', () => {
 			await router.navigateByUrl('/home');
 			await router.navigateByUrl('/about');
 			// Absence proves nothing unless the core is demonstrably alive in this
-			// test, so an explicit event must get through, and be the only event
-			// that does.
+			// test, so an explicit event must get through.
 			events.track('liveness-check');
 
 			await vi.waitFor(() => expect(net.to(INGEST_EVENT)).toHaveLength(1));
 			await settle();
-			expect(net.to(INGEST_EVENT).map((r) => (r.body as {eventToken: string}).eventToken)).toEqual(['liveness-check']);
-			expect(net.requests.some((r) => r.url.includes('page-view'))).toBe(false);
 			expect(net.toHost(B1_HOST)).toHaveLength(0);
 		});
+
+		// Needs bloomsight.js 0.12.0 (verified 2026-11-29 against the local build).
+		// The core keeps a 2 s dwell and drops a view the visitor leaves sooner,
+		// so each destination is held for longer than that.
+		it('are sent to the blooms.ai page-view endpoint, once per destination (bloomsight.js 0.12.0)', async () => {
+			const net = stubNetwork();
+			bootConsumerApp(config);
+			const router = TestBed.inject(Router);
+
+			await router.navigateByUrl('/home');
+			await new Promise((resolve) => setTimeout(resolve, 2300));
+			await router.navigateByUrl('/about');
+
+			await vi.waitFor(() => expect(net.items(INGEST_PAGE_VIEW)).toHaveLength(2), {timeout: 6000, interval: 100});
+			expect(net.to(INGEST_PAGE_VIEW).every((r) => r.method === 'POST')).toBe(true);
+			expect(net.toHost(B1_HOST)).toHaveLength(0);
+		}, 12000);
+
+		it('drops a destination the visitor leaves within the 2 s dwell (bloomsight.js 0.12.0)', async () => {
+			const net = stubNetwork();
+			bootConsumerApp(config);
+			const router = TestBed.inject(Router);
+
+			await router.navigateByUrl('/home');
+			await router.navigateByUrl('/about');
+
+			await vi.waitFor(() => expect(net.items(INGEST_PAGE_VIEW)).toHaveLength(1), {timeout: 6000, interval: 100});
+			await new Promise((resolve) => setTimeout(resolve, 2500));
+			// Only the count: under TestBed the router does not move window.location,
+			// which is what the core reads (a real browser does — see the SDK e2e).
+			expect(net.items(INGEST_PAGE_VIEW)).toHaveLength(1);
+		}, 12000);
 	});
 
 	describe('failures reach the app through onError', () => {
@@ -155,10 +186,11 @@ describe('integration: an app on blooms.ai (target "blooms-ai")', () => {
 
 			TestBed.inject(BloomsightService).track('signup-clicked');
 
+			// 0.12 retries twice (1 s, 2 s) before it gives up and reports.
 			await vi.waitFor(() => expect(errors).toContainEqual(expect.objectContaining({
 				code: 'NETWORK_FAILURE',
 				eventToken: 'signup-clicked'
-			})));
+			})), {timeout: 6000, interval: 100});
 		});
 
 		it('reach errors$ too, for an app that subscribes instead of configuring onError', async () => {

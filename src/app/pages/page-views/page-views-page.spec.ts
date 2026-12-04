@@ -38,12 +38,13 @@ describe('the page views page', () => {
 		]);
 	});
 
-	it('explains that blooms.ai records none', async () => {
+	it('no longer says blooms.ai records none: from 2.2.0 it does', async () => {
 		stubNetwork();
 		configureDemo(LIVE_ON_BLOOMS_AI);
 		const harness = await RouterTestingHarness.create('/page-views/first');
 
-		expect(harness.routeNativeElement!.textContent).toContain('blooms.ai has no page-view endpoint');
+		expect(harness.routeNativeElement!.textContent).not.toContain('no page-view endpoint');
+		expect(harness.routeNativeElement!.textContent).toContain('waits two seconds');
 	});
 
 	it('says when page views are switched off', async () => {

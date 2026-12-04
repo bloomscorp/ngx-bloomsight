@@ -12,6 +12,8 @@ vi.mock('@bloomscorp/bloomsight.js', () => ({
 	resolveSimpleEvent: vi.fn(),
 	resolveDataEvent: vi.fn(),
 	pageViewObserver: vi.fn(),
+	pageView: vi.fn(),
+	setTrackingEnabled: vi.fn(),
 	sendEmail: vi.fn()
 }));
 
@@ -187,6 +189,22 @@ describe('BloomsightService under provideBloomsightMail', () => {
 		expect(core.resolveDataEvent).not.toHaveBeenCalled();
 		expect(warn).toHaveBeenCalledTimes(1);
 		expect(warn.mock.calls[0]![0]).toContain('provideBloomsightMail()');
+		warn.mockRestore();
+	});
+
+	it('records no page view and starts nothing, sharing the one warning (2.2.0)', () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+		const bloomsight = startApp(provideBloomsightMail());
+
+		bloomsight.pageView({path: '/a'});
+		bloomsight.start();
+		bloomsight.track('65d735b122354c8ba6a489c2');
+
+		expect(core.pageView).not.toHaveBeenCalled();
+		expect(core.init).not.toHaveBeenCalled();
+		expect(core.pageViewObserver).not.toHaveBeenCalled();
+		expect(warn).toHaveBeenCalledTimes(1);
+		expect(warn.mock.calls[0]![0]).toContain('pageView() and start()');
 		warn.mockRestore();
 	});
 

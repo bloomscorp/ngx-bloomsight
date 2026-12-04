@@ -17,7 +17,7 @@ inside blooms.ai.
 | | Supported |
 |---|---|
 | Angular (`@angular/core`, `common`, `router`) | **19, 20, 21, 22**. CI compiles the published package with each of them |
-| `@bloomscorp/bloomsight.js` | `>=0.10.0 <1.0.0` |
+| `@bloomscorp/bloomsight.js` | `>=0.12.0 <1.0.0` |
 | RxJS | 7 or 8 |
 
 ## Install
@@ -92,7 +92,7 @@ providers: [
 | `logOnly` | `boolean` | `false` | Logs each mail and sends nothing; `sendMail()` still succeeds |
 
 `BloomsightService` works the same with either provider. Under
-`provideBloomsightMail()`, `track()` and `trackData()` do nothing, and say so
+`provideBloomsightMail()`, `track()`, `trackData()`, `pageView()` and `start()` do nothing, and say so
 once in the console.
 
 ## Configuration
@@ -112,6 +112,7 @@ once in the console.
 | `stopSimpleEvent` | `boolean` | `false` | Records no simple events |
 | `stopDataEvent` | `boolean` | `false` | Records no data events |
 | `stopPageViewEvent` | `boolean` | `false` | Records no page views |
+| `startMode` | `'immediate'` \| `'manual'` | `'immediate'` | `'manual'`: start only when the app calls `start()`, e.g. after consent. See [Consent](#consent-and-opting-out) |
 
 The SDK reads its configuration once, when the app starts.
 
@@ -139,6 +140,7 @@ export class PricingComponent {
 |---|---|
 | `track(eventToken)` | a simple event |
 | `trackData(eventToken, data)` | a data event, with `data` as a JSON-serialisable object |
+| `pageView(options?)` | a page view by hand; `options` is `{path?, title?}`. See [Page views](#page-views) |
 
 The event token comes from the Bloomsight dashboard, where the event is defined.
 
@@ -149,12 +151,42 @@ Recorded automatically, with no code in your app:
 - **Once per new destination.** A view is recorded each time a navigation lands
   somewhere new, by the URL the user ends up on after redirects. Following a
   link that redirects to the current page is not a new view
-- **Standalone Bloomsight server only.** blooms.ai has no page-view endpoint, so
-  with `target: 'blooms-ai'` the router is not watched at all
-- **After two seconds.** The SDK records a view only once the visitor has spent
-  two seconds on the page
+- **On both targets.** Since 2.2.0 (with bloomsight.js 0.12.0), page views are
+  recorded on blooms.ai as well as on the standalone server
+- **After two seconds** on the standalone server: the SDK records a view only
+  once the visitor has spent two seconds on the page
 
 `stopPageViewEvent: true` turns them off.
+
+For what the router does not see, such as a wizard step, or to record a page
+under another path or title, record one by hand:
+
+```ts
+this.bloomsight.pageView();                                          // the page on screen
+this.bloomsight.pageView({path: '/checkout/address', title: 'Checkout · address'});
+```
+
+## Consent and opting out
+
+```ts
+// app.config.ts: nothing starts until start() is called
+provideBloomsight({propertyToken: '…', isDevelopmentMode: false, startMode: 'manual'})
+
+// when the visitor accepts analytics
+this.bloomsight.start();
+
+// when they withdraw it, or opt out; true switches it back on
+this.bloomsight.setTrackingEnabled(false);
+```
+
+- **`start()`** starts the SDK once and counts the page on screen as a view.
+  More calls do nothing. Under the default `startMode` the SDK started with the
+  app, so it does nothing then either
+- **Before `start()`**, `track`, `trackData` and `pageView` are dropped, not
+  queued. Mail is not analytics: `sendMail()` works, and `emailTarget` applies
+  from app start
+- **`setTrackingEnabled()`** can be called at any time, before `start()` too. It
+  does not start the SDK; the core keeps the setting
 
 ## Mail
 
@@ -251,7 +283,7 @@ provideBloomsight({
 On blooms.ai:
 
 - events go to blooms.ai, and never to the standalone server
-- page views are not collected
+- page views go to blooms.ai too (from bloomsight.js 0.12.0)
 - mail is unchanged: it still goes to the standalone server, until you move it
   too (below)
 - failures are reported through `onError` and `errors$`
@@ -274,9 +306,9 @@ both. If an app has both, `provideBloomsightMail()` decides where mail goes.
 
 ## Server-side rendering
 
-Nothing runs on the server. The SDK starts in the browser, `track` and
-`trackData` do nothing during server rendering, and `sendMail` completes without
-sending.
+Nothing runs on the server. The SDK starts in the browser; `track`,
+`trackData`, `pageView`, `setTrackingEnabled` and `start` do nothing during
+server rendering, and `sendMail` completes without sending.
 
 ## Types
 
@@ -286,7 +318,7 @@ Everything is exported from `@bloomscorp/ngx-bloomsight`:
 |---|---|
 | `provideBloomsight(config)` | Sets up the SDK |
 | `provideBloomsightMail(config?)` | Sets up mail only, for apps that record no events |
-| `BloomsightService` | `track`, `trackData`, `sendMail`, `errors$` |
+| `BloomsightService` | `track`, `trackData`, `pageView`, `setTrackingEnabled`, `start`, `sendMail`, `errors$` |
 | `BLOOMSIGHT_CONFIG` | Injection token holding the configuration the app started with |
 | `BloomsightConfig` | The configuration |
 | `BloomsightMailConfig` | What `provideBloomsightMail` takes |
@@ -294,6 +326,8 @@ Everything is exported from `@bloomscorp/ngx-bloomsight`:
 | `BloomsightEmailEngine` | `'GMAIL' \| 'CUSTOM_SMTP'` |
 | `BloomsightMailRequest` | What `sendMail` takes |
 | `BloomsightEventData` | What `trackData` takes |
+| `BloomsightPageViewOptions` | What `pageView` takes: `{path?, title?}` |
+| `BloomsightStartMode` | `'immediate' \| 'manual'` |
 
 **Don't import `@bloomscorp/bloomsight.js` in your app.** If something you need
 is not exported here, that's a gap in this library: please
